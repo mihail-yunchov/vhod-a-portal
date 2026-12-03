@@ -327,6 +327,7 @@
 
 <script>
 var SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9hMZpDQ-PLtV0KfdftacqZR3AB3KusVmlIqdKA2q5qgxOg5qm9GFKVslpa-lPmQGzhA/exec";
+var BANK_HOLDER_NAME = 'Евелина Цанева'; // титуляр на сметката за такси (03.12.2026) — показва се в „Как да платя“
 
 // Секция "Решения" (протоколи от общи събрания, лист ПРОТОКОЛИ) — пусната на 16.11.2026,
 // в изгледа на Сутерен: сгъваема карта с "Дневен ред" и "Решения". Нанесен беше
@@ -432,6 +433,7 @@ function copyText_(text, msgId){
     fallbackCopy_(text, shown);
   }
 }
+function copyHolder(){ var el = document.getElementById('payHolder'); copyText_(el ? el.textContent.trim() : '', 'payHolderCopied'); }
 function copyIban(){
   var el = document.getElementById('payIban');
   copyText_(el ? el.textContent.replace(/\s+/g, '') : '', 'payCopied'); // показва се на групи по 4, копира се слято
@@ -1173,10 +1175,13 @@ function render(d){
     var ibanShown = String(d.bankIban).replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim(); // по 4 знака; копира се без интервали
     payBoxHtml = '<div class="pay-box"><div class="pay-heading">Как да платя</div>'
       + (hasPayAmt ? '<div class="pay-field"><div class="pay-field-main"><div class="pay-label">Сума</div><div class="pay-val pay-val-ref">' + escapeHtml(fmt(pay.amount)) + '</div></div></div>' : '')
+      + '<div class="pay-field"><div class="pay-field-main"><div class="pay-label">Титуляр на сметката</div><div class="pay-val pay-val-ref" id="payHolder">' + escapeHtml(BANK_HOLDER_NAME) + '</div></div>'
+      + '<button class="pay-copy alt" onclick="copyHolder()">📋 Копирай</button></div>'
       + '<div class="pay-field"><div class="pay-field-main"><div class="pay-label">IBAN за такси</div><div class="pay-val" id="payIban">' + escapeHtml(ibanShown) + '</div></div>'
       + '<button class="pay-copy" onclick="copyIban()">📋 Копирай</button></div>'
       + '<div class="pay-field"><div class="pay-field-main"><div class="pay-label">Основание за превода</div><div class="pay-val pay-val-ref" id="payRef">' + escapeHtml(payRef) + '</div></div>'
       + '<button class="pay-copy alt" onclick="copyRef()">📋 Копирай</button></div>'
+      + '<div class="pay-copied" id="payHolderCopied">✅ Титулярът е копиран</div>'
       + '<div class="pay-copied" id="payCopied">✅ IBAN копиран</div>'
       + '<div class="pay-copied" id="payRefCopied">✅ Основанието е копирано</div>'
       + '<div class="pay-note">' + (hasPayAmt ? '' : 'В момента нямаш сума за плащане — данните са за следващото плащане. ')
