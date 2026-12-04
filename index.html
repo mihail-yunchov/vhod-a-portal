@@ -112,6 +112,22 @@
   .budget-due-row .budget-fc{grid-column:3}
   .b-val.due{color:var(--amber)}
   .admin-note{font-size:11.5px;color:#8a5205;background:var(--amber-tint);border:1px solid rgba(217,119,6,.3);border-radius:10px;padding:9px 12px;margin-top:8px;line-height:1.5;text-align:left}
+  /* Месечен отчет (04.12.2026) */
+  .mr-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .mr-nav button{min-width:44px;min-height:40px;border:1px solid var(--border);background:var(--surface);border-radius:10px;font-weight:800;font-size:16px;color:var(--navy);cursor:pointer}
+  .mr-nav button:disabled{opacity:.3;cursor:default}
+  .mr-month{font-family:'Lora',serif;font-weight:700;font-size:17px;color:var(--navy);text-align:center;line-height:1.3}
+  .mr-month small{display:block;font-family:'Nunito Sans',sans-serif;font-size:11px;font-weight:700;color:var(--muted)}
+  .mr-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:6px 16px 12px}
+  .mr-block{padding:10px 0;border-top:1px solid var(--border)} .mr-block:first-child{border-top:none}
+  .mr-h{font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;font-weight:800;color:var(--teal-deep);margin-bottom:6px}
+  .mr-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:13px;padding:3px 0;color:var(--text)}
+  .mr-row .v{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+  .mr-row.sec{font-weight:700;margin-top:4px}
+  .mr-row.sub{padding-left:16px;color:var(--muted);font-size:12.5px} .mr-row.sub .v{font-weight:600}
+  .mr-row.tot{font-weight:800;border-top:1px dashed var(--border);margin-top:6px;padding-top:7px}
+  .mr-delta{display:block;text-align:right;font-size:10.5px;font-weight:700;color:var(--muted)}
+  .mr-note{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5}
   .budget-card .b-note{margin-top:5px;font-size:9px;color:var(--muted);line-height:1.35}
 
   .chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px;box-shadow:0 2px 10px rgba(25,33,102,0.05)}
@@ -536,6 +552,63 @@ function groupJournalByMonth_(entries){
 }
 
 // Дневник на разходите: показва/скрива по-старите месеци (виж JOURNAL_VISIBLE в render).
+// ---- Месечен отчет (04.12.2026, по образеца на Евелина) — d.monthlyReport от Code.gs (buildMonthlyReport_) ----
+// Наличност в началото, приходи ФУП/ФРО (+наем, ако има), разходи по раздели I–IV, наличност в края. По подразбиране —
+// последният ЗАВЪРШЕН месец; със стрелките се минава към другите (текущият е „до днес“).
+function mrRow_(label, val, cls){ return '<div class="mr-row' + (cls ? ' ' + cls : '') + '"><span>' + escapeHtml(label) + '</span><span class="v">' + fmt(val) + '</span></div>'; }
+function mrDelta_(cur, prev, prevKey){
+  if (prev == null) return '';
+  var d = Math.round((cur - prev) * 100) / 100;
+  return '<span class="mr-delta">' + (Math.abs(d) < 0.005 ? 'като ' : (d > 0 ? '▲ +' + fmt(d) + ' спрямо ' : '▼ ' + fmt(d) + ' спрямо ')) + escapeHtml(monthNameLong_(prevKey)) + '</span>';
+}
+function monthlyReportHtml_(rep, idx){
+  var m = rep.months[idx], prev = idx > 0 ? rep.months[idx - 1] : null;
+  var endLabel = m.partial ? 'Касова наличност към днес' : 'Касова наличност в края на месеца';
+  var h = '<div class="mr-block"><div class="mr-h">Касова наличност от предходния период</div>'
+    + mrRow_('Поддръжка на ЕС (ФУП)', m.open.fup) + mrRow_('Ремонт и обновяване (ФРО)', m.open.fro) + mrRow_('Общо', m.open.fup + m.open.fro, 'tot') + '</div>';
+  h += '<div class="mr-block"><div class="mr-h">Приходи на етажната собственост</div>'
+    + mrRow_('Приходи ФУП', m.inc.fup) + mrRow_('Приходи ФРО', m.inc.fro)
+    + (m.inc.rent > 0.005 || (prev && prev.inc.rent > 0.005) ? mrRow_('Приходи от отдаване под наем на общи части', m.inc.rent) : '')
+    + mrRow_('Общо приходи за месеца', m.inc.total, 'tot') + mrDelta_(m.inc.total, prev && prev.inc.total, prev && prev.key) + '</div>';
+  h += '<div class="mr-block"><div class="mr-h">Разходи на етажната собственост</div>';
+  m.exp.sections.forEach(function(s){
+    h += mrRow_(s.id + '. ' + s.title, s.total, 'sec');
+    s.lines.forEach(function(l, i){ h += mrRow_((i + 1) + '. ' + l.cat, l.amount, 'sub'); });
+  });
+  h += mrRow_('Общо разходи за месеца', m.exp.total, 'tot') + mrDelta_(m.exp.total, prev && prev.exp.total, prev && prev.key) + '</div>';
+  h += '<div class="mr-block"><div class="mr-h">' + escapeHtml(endLabel) + '</div>'
+    + mrRow_('Поддръжка на ЕС (ФУП)', m.close.fup) + mrRow_('Ремонт и обновяване (ФРО)', m.close.fro) + mrRow_('Общо', m.close.fup + m.close.fro, 'tot') + '</div>';
+  return h;
+}
+function mrStep(dir){
+  var rep = window.__lastData && window.__lastData.monthlyReport;
+  if (!rep || !rep.months || !rep.months.length) return;
+  var i = Math.max(0, Math.min(rep.months.length - 1, (window.__mrIdx || 0) + dir));
+  window.__mrIdx = i;
+  var m = rep.months[i];
+  document.getElementById('mrTitle').innerHTML = escapeHtml(monthNameLong_(m.key)) + (m.partial ? '<small>до днес — плащанията се нанасят до 10-о число на следващия месец</small>' : '');
+  document.getElementById('mrBody').innerHTML = monthlyReportHtml_(rep, i);
+  document.getElementById('mrPrev').disabled = i === 0;
+  document.getElementById('mrNext').disabled = i === rep.months.length - 1;
+}
+function monthlySectionHtml_(d){
+  var rep = d.monthlyReport;
+  if (!rep || !rep.months || !rep.months.length) return '';
+  return '<div class="section"><div class="section-label">Отчет</div><div class="section-title">Месечен отчет</div>'
+    + '<div class="mr-nav"><button id="mrPrev" onclick="mrStep(-1)" aria-label="Предишен месец">‹</button><div class="mr-month" id="mrTitle"></div>'
+    + '<button id="mrNext" onclick="mrStep(1)" aria-label="Следващ месец">›</button></div>'
+    + '<div class="mr-card" id="mrBody"></div>'
+    + '<div class="mr-note">Отчетът е от ' + escapeHtml(monthNameLong_(rep.fromKey)) + ' — оттогава плащанията и разходите се нанасят с реалните им дати. Наличността в края на текущия месец е същата като „Каса“ по-горе.</div></div>';
+}
+// По подразбиране: последният завършен месец (ако текущият е единственият — него).
+function mrInit_(d){
+  var rep = d.monthlyReport;
+  if (!rep || !rep.months || !rep.months.length || !document.getElementById('mrBody')) return;
+  var i = rep.months.length - 1;
+  if (rep.months[i].partial && i > 0) i--;
+  window.__mrIdx = i; mrStep(0);
+}
+
 function toggleJournal(){
   var list = document.getElementById('journalList'), btn = document.getElementById('journalMoreBtn');
   if (!list || !btn) return;
@@ -1253,7 +1326,8 @@ function render(d){
       + '<div class="chart-card"><div class="chart-box" style="height:150px"><canvas id="cashChart"></canvas></div></div>' : '')
     + '</div>'
     + ((SHOW_YEARLY || fullView) ? '<div class="section"><div class="section-label">Отчетност</div><div class="section-title">Годишен отчет</div>' + yearlyHtml + '</div>' : '')
-    + '<div class="section"><div class="section-label">Дневник</div><div class="section-title">Разходи по отчети</div>' + journalSectionHtml + '</div>'
+    // (04.12.2026) "Разходи по отчети" е заменен с "Месечен отчет" (по образеца на Евелина); при стар бекенд — дневникът.
+    + (d.monthlyReport ? monthlySectionHtml_(d) : '<div class="section"><div class="section-label">Дневник</div><div class="section-title">Разходи по отчети</div>' + journalSectionHtml + '</div>')
     + '</div>'
     + (SHOW_PROTOCOLS ? (
         '<div id="arhiv">'
@@ -1269,6 +1343,7 @@ function render(d){
     + (d.isAdmin ? '<button class="export-btn" onclick="exportCsv()">📥 Изтегли всички данни (CSV)</button>' : '')
     + '<div class="logout"><button onclick="location.reload()">Изход</button></div>';
 
+  mrInit_(d);
   drawCharts(d);
 }
 
