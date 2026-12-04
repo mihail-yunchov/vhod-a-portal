@@ -360,6 +360,8 @@ var SHOW_MONTHLY_CHART = false; // "Приходи и разходи по мес
 var SHOW_CASH_CHART = false;    // "Каса на входа"
 var SHOW_YEARLY = false;        // "Годишен отчет"
 var FULL_VIEW_ROLE = 'Касиер';  // ролята в ДОСТЪП (колона I), която вижда и скритите финансови секции
+// (04.12.2026, Мишо) Двете графики по месеци — скрити и за Касиера (месечният отчет ги замества). Връщане: true.
+var CHARTS_FOR_FULL_VIEW = false;
 
 function fmt(n){ return (Number(n)||0).toLocaleString('bg-BG',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €'; }
 // За суми ~0 показва тире вместо подвеждащо "-0,00 €" / "+0,00 €" (изглежда все едно нищо не е въведено, не че наистина е нула).
@@ -598,7 +600,7 @@ function monthlySectionHtml_(d){
     + '<div class="mr-nav"><button id="mrPrev" onclick="mrStep(-1)" aria-label="Предишен месец">‹</button><div class="mr-month" id="mrTitle"></div>'
     + '<button id="mrNext" onclick="mrStep(1)" aria-label="Следващ месец">›</button></div>'
     + '<div class="mr-card" id="mrBody"></div>'
-    + '<div class="mr-note">Отчетът е от ' + escapeHtml(monthNameLong_(rep.fromKey)) + ' — оттогава плащанията и разходите се нанасят с реалните им дати. Наличността в края на текущия месец е същата като „Каса“ по-горе.</div></div>';
+    + '<div class="mr-note">Отчетът е от ' + escapeHtml(monthNameLong_(rep.fromKey)) + ' — оттогава плащанията и разходите се нанасят с реалните им дати. Наличността в края на текущия месец е същата като „Каса“ в „Бюджет на входа“.</div></div>';
 }
 // По подразбиране: последният завършен месец (ако текущият е единственият — него).
 function mrInit_(d){
@@ -875,7 +877,7 @@ function todayStr_(){
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 }
 
-// ---- Кворум на ОС (само Касиер/Домоуправител) ----
+// ---- Кворум на ОС (за всички от 04.12.2026; имената — само за Касиер/Домоуправител) ----
 // Сумата се смята изцяло в браузъра (данните за дяловете вече са в d.quorumRoster от getStatus) —
 // нарочно без заявки към сървъра при всяко отмятане, за да работи плавно дори при нестабилна връзка
 // по време на самото събрание.
@@ -953,13 +955,13 @@ function shortEur_(v){
 }
 function escapeHtml(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
-function buildPortalNavHtml_(isAdmin){
+function buildPortalNavHtml_(isAdmin, hasQuorum){
   return '<div class="portal-nav"><div class="portal-nav-inner">'
     + '<a href="#apartament" class="nav-pill">Моят апартамент</a>'
     + '<a href="#finansi" class="nav-pill">Финанси</a>'
     + (SHOW_PROTOCOLS ? '<a href="#arhiv" class="nav-pill">Решения</a>' : '')
     + '<a href="#pomosht" class="nav-pill">Помощ</a>'
-    + (isAdmin ? '<a href="#kvorum" class="nav-pill">Кворум</a>' : '')
+    + (hasQuorum ? '<a href="#kvorum" class="nav-pill">Кворум</a>' : '')
     + '</div></div>';
 }
 
@@ -1262,9 +1264,10 @@ function render(d){
       + '</div>';
   }
 
-  // ---- Кворум на ОС — само Касиер/Домоуправител, само ако има качени реални дялове идеални части ----
+  // ---- Кворум на ОС — за всички от 04.12.2026 (собствениците — без имена: бекендът им праща owner празно).
+  // На собствениците — само ако дяловете идеални части са въведени ----
   var quorumHtml = '';
-  if (d.isAdmin && d.quorumRoster && d.quorumRoster.length) {
+  if (d.quorumRoster && d.quorumRoster.length && (d.isAdmin || Number(d.totalIdealShare) > 0.005)) {
     var totalShareNum = Number(d.totalIdealShare) || 0;
     var quorumRowsHtml = d.quorumRoster.map(function(u){
       var shareVal = Number(u.idealShare) || 0;
@@ -1276,7 +1279,7 @@ function render(d){
         + '</label>';
     }).join('');
     quorumHtml = '<div id="kvorum">'
-      + '<div class="section"><div class="section-label">Само за ' + escapeHtml(d.role) + '</div><div class="section-title">Кворум на събранието</div>'
+      + '<div class="section"><div class="section-label">' + (d.isAdmin ? 'Само за ' + escapeHtml(d.role) : 'Общо събрание') + '</div><div class="section-title">Кворум на събранието</div>'
       + '<div class="quorum-summary">'
         + '<div class="quorum-pct" id="quorumPct">0.00%</div>'
         + '<div class="quorum-status bad" id="quorumStatus">❌ Няма кворум</div>'
@@ -1293,7 +1296,7 @@ function render(d){
   }
 
   var fullView = !!(d.isAdmin && d.role === FULL_VIEW_ROLE);
-  document.getElementById('result').innerHTML = buildPortalNavHtml_(d.isAdmin)
+  document.getElementById('result').innerHTML = buildPortalNavHtml_(d.isAdmin, !!quorumHtml)
     + '<div id="apartament">'
     + '<div class="unit-card">'
       + '<div class="eyebrow-row"><div class="eyebrow">Твоят апартамент</div>' + badgesHtml + '</div>'
@@ -1317,17 +1320,18 @@ function render(d){
     + '<div id="finansi">'
     + '<div class="section"><div class="section-label">Прозрачност</div><div class="section-title">Топ длъжници</div>'
       + '<div class="chart-card" id="debtorsCard"></div></div>'
+    // (04.12.2026, Мишо) Ред: Месечен отчет → Бюджет на входа → Годишен отчет. "Разходи по отчети" е заменен с
+    // "Месечен отчет" (по образеца на Евелина); при стар бекенд — дневникът.
+    + (d.monthlyReport ? monthlySectionHtml_(d) : '<div class="section"><div class="section-label">Дневник</div><div class="section-title">Разходи по отчети</div>' + journalSectionHtml + '</div>')
     + '<div class="section"><div class="section-label">Финанси</div><div class="section-title">Бюджет на входа</div>' + budgetHtml
-      + ((SHOW_MONTHLY_CHART || fullView) ? '<div class="section-title" style="margin-top:26px">Приходи и разходи по месеци</div>'
+      + ((SHOW_MONTHLY_CHART || (fullView && CHARTS_FOR_FULL_VIEW)) ? '<div class="section-title" style="margin-top:26px">Приходи и разходи по месеци</div>'
       + '<div style="font-size:12px;color:var(--muted);margin-top:-8px;margin-bottom:12px">Последните 6 месеца.</div>'
       + '<div class="chart-card"><div class="chart-box"><canvas id="incomeExpenseChart"></canvas></div></div>' : '')
-      + ((SHOW_CASH_CHART || fullView) ? '<div class="section-title" style="margin-top:22px">Каса на входа</div>'
+      + ((SHOW_CASH_CHART || (fullView && CHARTS_FOR_FULL_VIEW)) ? '<div class="section-title" style="margin-top:22px">Каса на входа</div>'
       + '<div style="font-size:12px;color:var(--muted);margin-top:-8px;margin-bottom:12px">Наличност в касата — кумулативно през последните 6 месеца.</div>'
       + '<div class="chart-card"><div class="chart-box" style="height:150px"><canvas id="cashChart"></canvas></div></div>' : '')
     + '</div>'
     + ((SHOW_YEARLY || fullView) ? '<div class="section"><div class="section-label">Отчетност</div><div class="section-title">Годишен отчет</div>' + yearlyHtml + '</div>' : '')
-    // (04.12.2026) "Разходи по отчети" е заменен с "Месечен отчет" (по образеца на Евелина); при стар бекенд — дневникът.
-    + (d.monthlyReport ? monthlySectionHtml_(d) : '<div class="section"><div class="section-label">Дневник</div><div class="section-title">Разходи по отчети</div>' + journalSectionHtml + '</div>')
     + '</div>'
     + (SHOW_PROTOCOLS ? (
         '<div id="arhiv">'
