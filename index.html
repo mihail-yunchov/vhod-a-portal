@@ -362,6 +362,9 @@ var SHOW_YEARLY = false;        // "Годишен отчет"
 var FULL_VIEW_ROLE = 'Касиер';  // ролята в ДОСТЪП (колона I), която вижда и скритите финансови секции
 // (04.12.2026, Мишо) Двете графики по месеци — скрити и за Касиера (месечният отчет ги замества). Връщане: true.
 var CHARTS_FOR_FULL_VIEW = false;
+// (04.12.2026, Мишо) „Месечен отчет“ — ВРЕМЕННО само за Касиер/Домоуправител (isAdmin), докато се изчистят
+// бележките на Евелина. Собствениците не виждат нищо на негово място. За да го виждат всички: true.
+var MONTHLY_REPORT_FOR_ALL = false;
 
 function fmt(n){ return (Number(n)||0).toLocaleString('bg-BG',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €'; }
 // За суми ~0 показва тире вместо подвеждащо "-0,00 €" / "+0,00 €" (изглежда все едно нищо не е въведено, не че наистина е нула).
@@ -1322,7 +1325,8 @@ function render(d){
       + '<div class="chart-card" id="debtorsCard"></div></div>'
     // (04.12.2026, Мишо) Ред: Месечен отчет → Бюджет на входа → Годишен отчет. "Разходи по отчети" е заменен с
     // "Месечен отчет" (по образеца на Евелина); при стар бекенд — дневникът.
-    + (d.monthlyReport ? monthlySectionHtml_(d) : '<div class="section"><div class="section-label">Дневник</div><div class="section-title">Разходи по отчети</div>' + journalSectionHtml + '</div>')
+    // Месечният отчет — само за админ, докато MONTHLY_REPORT_FOR_ALL = false; при стар бекенд (без monthlyReport) — дневникът.
+    + (d.monthlyReport ? ((MONTHLY_REPORT_FOR_ALL || d.isAdmin) ? monthlySectionHtml_(d) : '') : '<div class="section"><div class="section-label">Дневник</div><div class="section-title">Разходи по отчети</div>' + journalSectionHtml + '</div>')
     + '<div class="section"><div class="section-label">Финанси</div><div class="section-title">Бюджет на входа</div>' + budgetHtml
       + ((SHOW_MONTHLY_CHART || (fullView && CHARTS_FOR_FULL_VIEW)) ? '<div class="section-title" style="margin-top:26px">Приходи и разходи по месеци</div>'
       + '<div style="font-size:12px;color:var(--muted);margin-top:-8px;margin-bottom:12px">Последните 6 месеца.</div>'
