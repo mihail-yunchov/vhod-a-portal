@@ -573,7 +573,8 @@ function monthlyReportHtml_(rep, idx){
   var mp = String(m.key).split('-'), my = Number(mp[0]), mm = Number(mp[1]);
   function mrDate_(x){ return ('0' + x.getDate()).slice(-2) + '.' + ('0' + (x.getMonth() + 1)).slice(-2) + '.' + x.getFullYear(); }
   var openLabel = 'Касова наличност от предходния период (към ' + mrDate_(new Date(my, mm - 1, 0)) + ')';
-  var endLabel = m.partial ? 'Касова наличност към днес (' + mrDate_(new Date()) + ')' : 'Касова наличност към ' + mrDate_(new Date(my, mm, 0));
+  // (19.12.2026) rep.asOf — данните са до публикуваната дата ("Публикувано до"), не до днес.
+  var endLabel = m.partial ? (rep.asOf ? 'Касова наличност към ' + rep.asOf : 'Касова наличност към днес (' + mrDate_(new Date()) + ')') : 'Касова наличност към ' + mrDate_(new Date(my, mm, 0));
   var h = '<div class="mr-block"><div class="mr-h">' + escapeHtml(openLabel) + '</div>'
     + mrRow_('Поддръжка на ЕС (ФУП)', m.open.fup) + mrRow_('Ремонт и обновяване (ФРО)', m.open.fro) + mrRow_('Общо', m.open.fup + m.open.fro, 'tot') + '</div>';
   h += '<div class="mr-block"><div class="mr-h">Приходи на етажната собственост</div>'
@@ -596,7 +597,9 @@ function mrStep(dir){
   var i = Math.max(0, Math.min(rep.months.length - 1, (window.__mrIdx || 0) + dir));
   window.__mrIdx = i;
   var m = rep.months[i];
-  document.getElementById('mrTitle').innerHTML = escapeHtml(monthNameLong_(m.key)) + (m.partial ? '<small>до днес — плащанията се нанасят до 10-о число на следващия месец</small>' : '');
+  document.getElementById('mrTitle').innerHTML = escapeHtml(monthNameLong_(m.key)) + (m.partial
+    ? (rep.asOf ? '<small>до ' + escapeHtml(rep.asOf) + ' — данните се публикуват веднъж месечно</small>' : '<small>до днес — плащанията се нанасят до 10-о число на следващия месец</small>')
+    : '');
   document.getElementById('mrBody').innerHTML = monthlyReportHtml_(rep, i);
   document.getElementById('mrPrev').disabled = i === 0;
   document.getElementById('mrNext').disabled = i === rep.months.length - 1;
@@ -608,7 +611,11 @@ function monthlySectionHtml_(d){
     + '<div class="mr-nav"><button id="mrPrev" onclick="mrStep(-1)" aria-label="Предишен месец">‹</button><div class="mr-month" id="mrTitle"></div>'
     + '<button id="mrNext" onclick="mrStep(1)" aria-label="Следващ месец">›</button></div>'
     + '<div class="mr-card" id="mrBody"></div>'
-    + '<div class="mr-note">Отчетът е от ' + escapeHtml(monthNameLong_(rep.fromKey)) + ' — оттогава плащанията и разходите се нанасят с реалните им дати. Наличността „към днес“ (текущият месец) е същата като „Каса“ в „Бюджет на входа“; за завършен месец — към последния му ден.</div></div>';
+    + '<div class="mr-note">Отчетът е от ' + escapeHtml(monthNameLong_(rep.fromKey)) + ' — оттогава плащанията и разходите се нанасят с реалните им дати. '
+    + (rep.asOf
+      ? 'Данните са публикувани до ' + escapeHtml(rep.asOf) + '; наличността към тази дата е същата като „Каса“ в „Бюджет на входа“.'
+      : 'Наличността „към днес“ (текущият месец) е същата като „Каса“ в „Бюджет на входа“; за завършен месец — към последния му ден.')
+    + '</div></div>';
 }
 // По подразбиране: последният завършен месец (ако текущият е единственият — него).
 function mrInit_(d){
@@ -995,7 +1002,9 @@ function render(d){
   var froBalSubHtml = froFupSub_(d.froBalance, d.maintenanceBalance);
   // Период на сумите: от първия месец с данни до днес (иначе "Приходи 31 412 €" се чете като "тази година").
   var trendStart = (d.budgetTrend && d.budgetTrend.length) ? d.budgetTrend[0].month : null;
-  var budgetHtml = (trendStart ? '<div style="font-size:12px;color:var(--muted);margin-top:-8px;margin-bottom:12px">Общо от ' + escapeHtml(monthNameLong_(trendStart)) + ' до днес.</div>' : '')
+  // (19.12.2026) С "Публикувано до" сумите са до публикуваната дата (d.monthlyReport.asOf = d.dataAsOf), не до днес.
+  var budgetUpTo = (d.monthlyReport && d.monthlyReport.asOf) ? 'до ' + escapeHtml(d.monthlyReport.asOf) : 'до днес';
+  var budgetHtml = (trendStart ? '<div style="font-size:12px;color:var(--muted);margin-top:-8px;margin-bottom:12px">Общо от ' + escapeHtml(monthNameLong_(trendStart)) + ' ' + budgetUpTo + '.</div>' : '')
     + '<div class="budget-grid">'
     + '<div class="budget-card"><div class="b-label">Приходи</div><div class="b-val inc">' + fmt(totals.income) + '</div>' + froSubHtml + '</div>'
     + '<div class="budget-card"><div class="b-label">Разходи</div><div class="b-val exp">' + fmt(totals.expense) + '</div>' + froExpSubHtml + '</div>'
@@ -1076,6 +1085,21 @@ function render(d){
     admNotes.forEach(function(t){
       budgetHtml += '<div class="admin-note">⚠️ ' + t + ' <span style="opacity:.75">(виждат само Касиер/Домоуправител)</span></div>';
     });
+    // (19.12.2026) "Публикувано до" (d.publish от Code.gs, виж publishCutoff_): докъде собствениците виждат данните и
+    // какво е нанесено с по-късна дата. Бекендът връща d.publish САМО на Касиер (не на Домоуправител) и само ако
+    // в ПЛАЩАНИЯ има надпис "Публикувано до".
+    if (d.publish) {
+      var pb = d.publish, waits = [];
+      if (pb.payments) waits.push('<b>' + pb.payments + ' ' + (pb.payments === 1 ? 'плащане' : 'плащания') + ' (' + fmt(pb.paymentsEur) + ')</b>');
+      if (pb.writeOffs) waits.push('<b>' + pb.writeOffs + ' ' + (pb.writeOffs === 1 ? 'опрощаване' : 'опрощавания') + '</b>');
+      if (pb.budget) waits.push('<b>' + pb.budget + ' ' + (pb.budget === 1 ? 'ред' : 'реда') + ' в БЮДЖЕТ (' + fmt(pb.budgetEur) + ')</b>');
+      budgetHtml += '<div class="admin-note">🕓 <b>Публикувано до ' + escapeHtml(pb.date) + '</b>' + (pb.auto ? ' (автоматично от 10-о число)' : '')
+        + ' — собствениците виждат плащанията и разходите до тази дата.'
+        + (waits.length ? ' Чакат публикуване (нанесени, с по-късна дата): ' + waits.join(', ') + '.' : ' Няма нанесени записи с по-късна дата.')
+        + ' За публикуване: таблицата → меню <b>Портал</b> → <b>Публикувай до края на миналия месец</b>'
+        + (pb.cell ? ' (или друга дата в клетка ' + escapeHtml(pb.cell) + ' на ПЛАЩАНИЯ)' : '') + '.'
+        + ' <span style="opacity:.75">(вижда само Касиер)</span></div>';
+    }
   }
 
   var yearly = yearlyFromTrend(d.budgetTrend);
@@ -1237,7 +1261,7 @@ function render(d){
   // личното "Обновено <дата на последното плащане>", което изглеждаше като остарели данни (22.11.2026).
   // Резервно (стар бекенд): "Последно плащане <дата>".
   var asOfBadgeHtml = '';
-  if (d.dataAsOf) asOfBadgeHtml = '<div class="updated-badge" title="Последният нанесен запис в таблицата"><span class="dot"></span>Данни към ' + escapeHtml(d.dataAsOf) + '</div>';
+  if (d.dataAsOf) asOfBadgeHtml = '<div class="updated-badge" title="Плащанията и разходите в портала са до тази дата"><span class="dot"></span>Данни към ' + escapeHtml(d.dataAsOf) + '</div>';
   else if (d.lastUpdated) asOfBadgeHtml = '<div class="updated-badge"><span class="dot"></span>Последно плащане ' + escapeHtml(formatDateShort(d.lastUpdated)) + '</div>';
   // "Платено до" — последен напълно покрит месец; зелено = до текущия месец или напред, кехлибарено = назад.
   var paidBadgeHtml = '';
