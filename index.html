@@ -58,6 +58,8 @@
   input#code:focus{border-color:var(--teal-deep);box-shadow:0 0 0 3px var(--teal-tint)}
   button#enter{flex:0 0 auto;min-height:48px;min-width:64px;max-width:44vw;background:var(--grad-primary);color:#fff;border:none;border-radius:9px;padding:0 16px;font-weight:800;font-size:14px;cursor:pointer;font-family:'Nunito Sans',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   button#enter:disabled{opacity:.5;cursor:not-allowed}
+  .remember{display:inline-flex;align-items:center;gap:9px;min-height:44px;margin:8px 0 -12px;font-size:14px;font-weight:700;color:var(--text);cursor:pointer}
+  .remember input{width:19px;height:19px;accent-color:var(--navy);margin:0}
   .err{color:var(--red);font-size:13px;margin-top:12px;display:none}
   .hidden{display:none}
 
@@ -92,6 +94,17 @@
   .pay-note{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5}
   .pay-copied{font-size:12px;color:var(--green);font-weight:700;margin-top:2px;display:none}
   .pay-copied.show{display:block}
+
+  .mypay{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);margin-bottom:18px;padding:0 16px;box-shadow:0 2px 8px rgba(25,33,102,0.04)}
+  .mypay-head{display:flex;align-items:center;gap:8px;min-height:52px;list-style:none}
+  summary.mypay-head{cursor:pointer}
+  .mypay-head::-webkit-details-marker{display:none}
+  .mypay-title{flex:1 1 auto;font-size:13px;font-weight:700;color:var(--text)}
+  .mypay-last{font-size:13px;color:#47517f;white-space:nowrap}
+  .mypay-last b,.mypay-row b{color:var(--navy);font-weight:800}
+  .mypay-arrow{color:var(--muted);font-size:12px;transition:transform .15s}
+  .mypay[open] .mypay-arrow{transform:rotate(180deg)}
+  .mypay-row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--border);font-size:13px;color:#47517f}
 
   .section{margin-bottom:22px}
   .section-label{font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:var(--teal-deep);font-weight:800;margin-bottom:6px;display:flex;align-items:center;gap:8px}
@@ -307,7 +320,7 @@
 
   @media print{
     body::before, body::after{display:none}
-    .brand, .install-banner, .admin-toggle, .admin-close, .print-btn, .unit-card, .stat-strip, .runway-box, .export-btn, .section:not(#printSection), .logout, .foot, .portal-nav{display:none !important}
+    .brand, .install-banner, .admin-toggle, .admin-close, .print-btn, .unit-card, .mypay, .stat-strip, .runway-box, .export-btn, .section:not(#printSection), .logout, .foot, .portal-nav{display:none !important}
     #printSection{display:block !important}
     .wrap{max-width:100%;padding:0}
     #adminView{border:none;box-shadow:none;padding:0}
@@ -335,6 +348,7 @@
       <input id="code" maxlength="6" placeholder="КОД" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text">
       <button id="enter" onclick="checkCode()">Влез</button>
     </div>
+    <label class="remember"><input type="checkbox" id="remember">Запомни ме</label>
     <div class="err" id="err">Невалиден код. Провери го и опитай отново.</div>
   </div>
 
@@ -793,16 +807,32 @@ async function apiCall_(params){
   return res.json();
 }
 
+// ---- "Запомни ме" (28.12.2026) ----
+// По желание на собственика кодът се пази САМО в неговия браузър (localStorage) и порталът се отваря направо. Не важи за
+// Касиер/Домоуправител — техният код дава имената и всички плащания. "Изход" го изтрива; сменен код — също.
+var REMEMBER_KEY = 'vhodA_code';
+function savedCode_(){ try { return localStorage.getItem(REMEMBER_KEY) || ''; } catch (e) { return ''; } }
+function saveCode_(code){ try { if (code) localStorage.setItem(REMEMBER_KEY, code); else localStorage.removeItem(REMEMBER_KEY); } catch (e) {} }
+function logout_(){ saveCode_(''); location.reload(); }
+// Запомнен портал, стоял отворен във фон над 30 мин — презарежда се при връщане, за да не показва стари данни.
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState !== 'visible' || !savedCode_() || !window.__loadedAt) return;
+  var st = document.getElementById('signalText');
+  if (Date.now() - window.__loadedAt > 30 * 60 * 1000 && !(st && st.value.trim())) location.reload();
+});
+
 async function loadStatus(code, silent){
   var errEl = document.getElementById('err');
   if (!silent) errEl.style.display = 'none';
   try {
     var data = await apiCall_({ action: 'getStatus', code: code });
     if (!data.ok) {
+      if (data.error === 'Невалиден код' && code === savedCode_()) { saveCode_(''); document.getElementById('remember').checked = false; }
       if (!silent) { errEl.textContent = data.error || 'Невалиден код.'; errEl.style.display = 'block'; }
       return false;
     }
     window.__activeCode = code;
+    window.__loadedAt = Date.now();
     render(data);
     document.getElementById('gate').classList.add('hidden');
     document.getElementById('result').classList.remove('hidden');
@@ -815,11 +845,16 @@ async function loadStatus(code, silent){
 }
 
 async function checkCode(){
-  var code = document.getElementById('code').value.trim().toUpperCase();
+  var typed = document.getElementById('code').value.trim().toUpperCase();
+  var code = typed || savedCode_(); // празно поле + запомнен код (напр. след прекъсната връзка) = нов опит с него
   var btn = document.getElementById('enter');
   if (!code) return;
   btn.disabled = true; btn.textContent = 'Зареждане...';
-  await loadStatus(code, false);
+  var ok = await loadStatus(code, false);
+  if (ok && typed) {
+    saveCode_(document.getElementById('remember').checked && !window.__lastData.isAdmin ? code : '');
+    resetSessionTimer();
+  }
   btn.disabled = false; btn.textContent = 'Влез';
 }
 
@@ -938,13 +973,13 @@ function updateNavStuck_(){
 window.addEventListener('scroll', updateNavStuck_, { passive: true });
 window.addEventListener('resize', updateNavStuck_);
 
-// ---- Session timeout (10 мин бездействие) — НЕ важи за Касиер/Домоуправител: по време на
+// ---- Session timeout (10 мин бездействие) — НЕ важи при "Запомни ме" и за Касиер/Домоуправител: по време на
 // събрание порталът трябва да стои отворен за записване на присъствие/кворум произволно дълго,
 // докато не бъде затворен ръчно с "Изход". За обикновен собственик поведението е както досега.
 var __sessionTimer = null;
 function resetSessionTimer(){
   if (__sessionTimer) clearTimeout(__sessionTimer);
-  if (window.__lastData && window.__lastData.isAdmin) return;
+  if ((window.__lastData && window.__lastData.isAdmin) || savedCode_()) return;
   __sessionTimer = setTimeout(function(){
     if (!document.getElementById('result').classList.contains('hidden')) {
       alert('Сесията изтече поради неактивност. Ще влезеш отново с кода си.');
@@ -1283,6 +1318,22 @@ function render(d){
       + '</div>';
   }
 
+  // "Моите плащания" (28.12.2026): d.myPayments от Code.gs — само собствените, публикувани плащания. Последното се вижда
+  // веднага, останалите — с натискане; обобщените стари суми са "Предишни плащания" без дата. Без данни/стар бекенд — нищо.
+  var myPayHtml = '', mp = d.myPayments;
+  if (mp) {
+    var mpRows = (mp.rows || []).map(function(p){ return [p.date, fmt(p.amount)]; });
+    if (Math.abs(mp.earlier) > 0.005) mpRows.push(['Предишни плащания', fmt(mp.earlier)]);
+    if (mpRows.length) {
+      var mpHead = '<span class="mypay-title">Моите плащания</span><span class="mypay-last">'
+        + (mp.rows.length ? escapeHtml(mpRows[0][0]) + ' · ' : '') + '<b>' + escapeHtml(mpRows[0][1]) + '</b></span>';
+      myPayHtml = mpRows.length === 1
+        ? '<div class="mypay"><div class="mypay-head">' + mpHead + '</div></div>'
+        : '<details class="mypay"><summary class="mypay-head">' + mpHead + '<span class="mypay-arrow">▾</span></summary>'
+          + mpRows.map(function(x){ return '<div class="mypay-row"><span>' + escapeHtml(x[0]) + '</span><b>' + escapeHtml(x[1]) + '</b></div>'; }).join('') + '</details>';
+    }
+  }
+
   // ---- Кворум на ОС — за всички от 04.12.2026 (собствениците — без имена: бекендът им праща owner празно).
   // На собствениците — само ако дяловете идеални части са въведени ----
   var quorumHtml = '';
@@ -1322,6 +1373,7 @@ function render(d){
       + dueBlockHtml
       + payBoxHtml
     + '</div>'
+    + myPayHtml
     + statStripHtml
     + runwayHtml
     + ((SHOW_QUARTER_VIEW_ALL || d.isAdmin) ? '<button class="admin-toggle" id="adminToggleBtn" onclick="toggleAdmin()" aria-expanded="false">'
@@ -1364,7 +1416,7 @@ function render(d){
     + '</div>'
     + quorumHtml
     + (d.isAdmin ? '<button class="export-btn" onclick="exportCsv()">📥 Изтегли всички данни (CSV)</button>' : '')
-    + '<div class="logout"><button onclick="location.reload()">Изход</button></div>';
+    + '<div class="logout"><button onclick="logout_()">Изход</button></div>';
 
   mrInit_(d);
   drawCharts(d);
@@ -1530,6 +1582,8 @@ function dismissInstall(){
   document.getElementById('installBanner').classList.add('hidden');
   localStorage.setItem('vhodA_installDismissed', '1');
 }
+// "Запомни ме": има ли запомнен код, порталът се отваря направо (виж REMEMBER_KEY).
+if (savedCode_()) { document.getElementById('remember').checked = true; checkCode(); }
 if (isIOS() && !isStandalone()) { showInstallBanner(true); }
 </script>
 </body>
