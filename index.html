@@ -259,6 +259,7 @@
   .signal-form select{flex:1 1 auto;min-width:0;min-height:46px;border:1.5px solid var(--border);border-radius:11px;padding:0 10px;font-family:'Nunito Sans',sans-serif;font-size:14px;color:var(--text);background:var(--bg)}
   .signal-form textarea{width:100%;border:1.5px solid var(--border);border-radius:11px;padding:11px 12px;font-family:'Nunito Sans',sans-serif;font-size:14px;color:var(--text);background:var(--bg);resize:vertical;min-height:84px;outline:none}
   .signal-form textarea:focus, .signal-form select:focus, .signal-form input:focus{border-color:var(--teal-deep);box-shadow:0 0 0 3px var(--teal-tint)}
+  .signal-submit:disabled{opacity:.55;cursor:default}
   .signal-submit{width:100%;min-height:50px;background:var(--navy);color:#fff;border:none;border-radius:12px;font-weight:800;font-size:15px;cursor:pointer;font-family:'Nunito Sans',sans-serif}
   .signal-msg{font-size:12px;margin-top:2px;display:none}
   .signal-msg.ok{color:var(--green)} .signal-msg.error{color:var(--red)}
@@ -269,6 +270,9 @@
   .proto-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
   .proto-chip{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:6px 12px;min-height:30px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;font-family:'Nunito Sans',sans-serif}
   .proto-chip.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .debt-chips{display:flex;gap:8px;margin-bottom:12px}
+  .debt-chip{flex:0 0 auto;min-height:40px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:0 16px;font-size:13px;font-weight:700;color:#47517f;cursor:pointer;font-family:'Nunito Sans',sans-serif}
+  .debt-chip.active{background:var(--navy);color:#fff;border-color:var(--navy)}
   .proto-type-chip{display:inline-block;font-size:10px;font-weight:800;padding:2px 8px;border-radius:10px;margin-left:6px;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
   .proto-type-chip.regular{background:var(--green-tint);color:#1f5c2a}
   .proto-type-chip.extra{background:var(--amber-tint);color:#8a5205}
@@ -373,7 +377,7 @@ var SHOW_QUARTER_VIEW_ALL = true;
 // Кодът е запазен — за да се покажат на всички, смени съответния флаг на true.
 var SHOW_MONTHLY_CHART = false; // "Приходи и разходи по месеци"
 var SHOW_CASH_CHART = false;    // "Каса на входа"
-var SHOW_YEARLY = false;        // "Годишен отчет"
+var SHOW_YEARLY = false;        // "Годишен отчет" — от 28.12.2026 скрит и за Касиера (по молба на Мишо)
 var FULL_VIEW_ROLE = 'Касиер';  // ролята в ДОСТЪП (колона I), която вижда и скритите финансови секции
 // (04.12.2026, Мишо) Двете графики по месеци — скрити и за Касиера (месечният отчет ги замества). Връщане: true.
 var CHARTS_FOR_FULL_VIEW = false;
@@ -669,21 +673,30 @@ function toggleAdmin(){
   }
 }
 
+// (28.12.2026) „Дължат“ (по подразбиране) — само обектите с дълг; „Всички“ — и платилите, със следващата им вноска.
+var __debtAll = false;
+function showDebts_(all){ __debtAll = all; drawAdminChart(window.__lastData); }
 function drawAdminChart(d){
   // Общ админ списък по тримесечия (виж quarterRows в Code.gs): за всеки апартамент —
   // дължимо сега + остатък до края на текущото тримесечие, а ако текущото е платено — следващото тримесечие.
-  var list = (d && d.quarterList) || [];
+  var full = (d && d.quarterList) || [], owing = full.filter(function(x){ return x.due + x.rest > 0.005; });
+  var list = __debtAll ? full : owing;
+  var chips = document.getElementById('debtChips');
+  if (chips) chips.innerHTML = [[false, 'Дължат', owing.length], [true, 'Всички', full.length + ((d && d.quarterCovered) || []).length]].map(function(c){
+    return '<button class="debt-chip' + (c[0] === __debtAll ? ' active' : '') + '" aria-pressed="' + (c[0] === __debtAll) + '" onclick="showDebts_(' + c[0] + ')">' + c[1] + ' (' + c[2] + ')</button>';
+  }).join('');
   var box = document.getElementById('allDebtorsBox');
   // Платили напред (и текущото, и следващото тримесечие) — не са в списъка; показваме ги отделно, за да се вижда, че не са пропуснати.
   var covEl = document.getElementById('coveredNote');
   if (covEl) {
-    var cov = (d && d.quarterCovered) || [];
+    var cov = (__debtAll && d && d.quarterCovered) || [];
     covEl.innerHTML = cov.length
       ? '<strong>Платили напред:</strong> ' + cov.map(function(x){ return escapeHtml(x.unit.replace('Апартамент ','')) + ' (до ' + escapeHtml(monthLabel(x.until)) + ')'; }).join(', ')
       : '';
   }
   if (window.__adminChart) { window.__adminChart.destroy(); window.__adminChart = null; }
   if (!list.length) {
+    box.style.height = 'auto';
     box.innerHTML = '<div class="chart-note" style="padding:30px 0">Няма апартаменти със задължения. 🎉</div>';
     return;
   }
@@ -692,14 +705,14 @@ function drawAdminChart(d){
   var curTxt = qp.current ? 'До ' + monthNameLong_(qp.current.endKey) : 'Дължимо';
   var nextTxt = 'Следваща вноска' + (qp.next ? ' ' + quarterLabel_(qp.next.startKey, qp.next.endKey) : '');
   box.innerHTML = '<canvas id="allDebtorsChart"></canvas>';
-  box.style.height = Math.max(300, 34 * list.length + 40) + 'px';
+  box.style.height = Math.max(150, 34 * list.length + (list.length > 20 ? 40 : 80)) + 'px';
   var ctx = document.getElementById('allDebtorsChart').getContext('2d');
   var maxVal = Math.max.apply(null, list.map(function(x){ return x.due + x.rest + x.next; }));
   // Две серии: сума за текущото тримесечие (дължимо сега + остатък, обединени) и следващо тримесечие (само когато текущото е платено).
   var sets = [
     { key: 'cur',  label: curTxt,  color: '#d97706', get: function(x){ return x.due + x.rest; } },
     { key: 'next', label: nextTxt, color: '#1fb5c3', get: function(x){ return x.next; } }
-  ];
+  ].filter(function(st){ return list.some(function(x){ return st.get(x) > 0.005; }); }); // без празна серия в легендата
   // Етикет: дължимо + до кога е платено (+ колко е платено досега на широк екран).
   // (22.11.2026) На тесен екран: само сума и "до 9.26" — без загадъчното закръглено "· 2866" и без "следв."
   // (следващото тримесечие личи по цвета/легендата). По-малкото поле вдясно оставя място и за лентите, и за
@@ -868,6 +881,9 @@ async function submitSignal(){
     msgEl.className = 'signal-msg error'; msgEl.textContent = 'Моля, опиши проблема.'; msgEl.style.display = 'block';
     return;
   }
+  var btn = document.querySelector('.signal-submit');
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = 'Изпращам…'; msgEl.style.display = 'none';
   try {
     var data = await apiCall_({ action: 'submitSignal', code: window.__activeCode, text: text, category: catEl.value });
     if (data.ok) {
@@ -882,6 +898,7 @@ async function submitSignal(){
   } catch (e) {
     msgEl.className = 'signal-msg error'; msgEl.textContent = 'Грешка при връзка.'; msgEl.style.display = 'block';
   }
+  btn.disabled = false; btn.textContent = 'Изпрати сигнал';
 }
 
 async function resolveSignal(id){
@@ -929,10 +946,27 @@ function todayStr_(){
 // Сумата се смята изцяло в браузъра (данните за дяловете вече са в d.quorumRoster от getStatus) —
 // нарочно без заявки към сървъра при всяко отмятане, за да работи плавно дори при нестабилна връзка
 // по време на самото събрание.
+// (28.12.2026) Отметките се пазят в браузъра 12 часа (само номера на обекти), за да не се губят при презареждане или нов
+// вход по време на събранието. „Нулирай всички“ ги изтрива.
+var QUORUM_KEY = 'vhodA_kvorum', QUORUM_KEEP_MS = 12 * 60 * 60 * 1000;
+function saveQuorum_(){
+  var units = Array.from(document.querySelectorAll('#quorumList input:checked')).map(function(b){ return b.getAttribute('data-unit'); });
+  try { if (units.length) localStorage.setItem(QUORUM_KEY, JSON.stringify({ at: Date.now(), units: units })); else localStorage.removeItem(QUORUM_KEY); } catch (e) {}
+}
+function restoreQuorum_(){
+  var q = null;
+  try { q = JSON.parse(localStorage.getItem(QUORUM_KEY) || 'null'); } catch (e) {}
+  if (!q || !Array.isArray(q.units) || !(Date.now() - q.at < QUORUM_KEEP_MS)) return;
+  document.querySelectorAll('#quorumList input[type=checkbox]').forEach(function(b){
+    if (q.units.indexOf(b.getAttribute('data-unit')) >= 0) { b.checked = true; b.closest('.quorum-row').classList.add('checked'); }
+  });
+  recomputeQuorum(null);
+}
 function recomputeQuorum(checkbox){
   if (checkbox) {
     var row = checkbox.closest('.quorum-row');
     if (row) row.classList.toggle('checked', checkbox.checked);
+    saveQuorum_();
   }
   var boxes = document.querySelectorAll('#quorumList input[type=checkbox]');
   var sum = 0, checkedCount = 0;
@@ -960,7 +994,8 @@ function recomputeQuorum(checkbox){
   }
 }
 function resetQuorum(){
-  document.querySelectorAll('#quorumList input[type=checkbox]').forEach(function(b){ b.checked = false; });
+  document.querySelectorAll('#quorumList input[type=checkbox]').forEach(function(b){ b.checked = false; b.closest('.quorum-row').classList.remove('checked'); });
+  saveQuorum_();
   recomputeQuorum(null);
 }
 
@@ -1341,7 +1376,7 @@ function render(d){
     var quorumRowsHtml = d.quorumRoster.map(function(u){
       var shareVal = Number(u.idealShare) || 0;
       return '<label class="quorum-row">'
-        + '<input type="checkbox" data-share="' + shareVal + '" onchange="recomputeQuorum(this)">'
+        + '<input type="checkbox" data-unit="' + escapeHtml(u.unit) + '" data-share="' + shareVal + '" onchange="recomputeQuorum(this)">'
         + '<span class="qr-unit">' + escapeHtml(String(u.unit).replace('Апартамент ','')) + '</span>'
         + '<span class="qr-owner">' + escapeHtml(u.owner || '') + '</span>'
         + '<span class="qr-share">' + shareVal.toFixed(2) + '%</span>'
@@ -1377,12 +1412,13 @@ function render(d){
     + statStripHtml
     + runwayHtml
     + ((SHOW_QUARTER_VIEW_ALL || d.isAdmin) ? '<button class="admin-toggle" id="adminToggleBtn" onclick="toggleAdmin()" aria-expanded="false">'
-        + '<span>📊 Задължения — всички апартаменти</span>'
+        + '<span>📊 Задължения по апартаменти</span>'
         + '<span class="toggle-hint" id="adminToggleHint">▾</span></button>' : '')
     + '<div id="adminView" class="hidden"><div id="printSection">'
       + '<div class="print-date" id="printDate"></div>'
       + '<div class="admin-header"><h3>Задължения</h3>'
       + '<div style="display:flex;gap:8px"><button class="print-btn" id="dlExcelBtn" onclick="downloadDebtorsExcel()">⬇️ Свали Excel</button><button class="admin-close" onclick="toggleAdmin()">Затвори</button></div></div>'
+      + '<div class="debt-chips" id="debtChips"></div>'
       + '<div class="chart-box" id="allDebtorsBox"><canvas id="allDebtorsChart"></canvas></div>'
       + '<div class="chart-note" id="coveredNote" style="font-size:11.5px;margin-top:10px;text-align:left"></div>'
       + '</div></div>'
@@ -1402,7 +1438,7 @@ function render(d){
       + '<div style="font-size:12px;color:var(--muted);margin-top:-8px;margin-bottom:12px">Наличност в касата — кумулативно през последните 6 месеца.</div>'
       + '<div class="chart-card"><div class="chart-box" style="height:150px"><canvas id="cashChart"></canvas></div></div>' : '')
     + '</div>'
-    + ((SHOW_YEARLY || fullView) ? '<div class="section"><div class="section-title">Годишен отчет</div>' + yearlyHtml + '</div>' : '')
+    + (SHOW_YEARLY ? '<div class="section"><div class="section-title">Годишен отчет</div>' + yearlyHtml + '</div>' : '')
     + '</div>'
     + (SHOW_PROTOCOLS ? (
         '<div id="arhiv">'
@@ -1419,6 +1455,7 @@ function render(d){
     + '<div class="logout"><button onclick="logout_()">Изход</button></div>';
 
   mrInit_(d);
+  restoreQuorum_();
   drawCharts(d);
 }
 
