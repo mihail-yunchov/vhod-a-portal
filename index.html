@@ -123,8 +123,7 @@ function applyTheme_(dark){
   .pay-label{font-size:11.5px;text-transform:uppercase;letter-spacing:0;color:var(--muted);font-weight:700}
   .pay-val{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;font-weight:600;color:var(--navy);letter-spacing:.02em;word-break:normal;overflow-wrap:anywhere;margin-top:2px}
   .pay-val.pay-val-ref{font-family:'Nunito Sans',sans-serif;font-weight:700;letter-spacing:normal;word-break:normal;overflow-wrap:break-word;line-height:1.4}
-  .pay-copy{flex:0 0 auto;min-height:38px;background:var(--btn);color:#fff;border:none;border-radius:8px;padding:0 14px;font-weight:800;font-size:13px;cursor:pointer;font-family:'Nunito Sans',sans-serif;white-space:nowrap}
-  .pay-copy.alt{background:var(--surface);color:var(--navy);border:1px solid var(--border)}
+  .pay-copy{flex:0 0 auto;min-height:38px;background:var(--surface);color:var(--navy);border:1px solid var(--border);border-radius:8px;padding:0 14px;font-weight:800;font-size:13px;cursor:pointer;font-family:'Nunito Sans',sans-serif;white-space:nowrap}
   .pay-note{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.5}
   .pay-copied{font-size:13px;color:var(--green-t);font-weight:700;margin-top:2px;display:none}
   .pay-copied.show{display:block}
@@ -1407,11 +1406,11 @@ function render(d){
     payBoxHtml = '<div class="pay-box"><div class="pay-heading">Как да платя</div>'
       + (hasPayAmt ? '<div class="pay-field"><div class="pay-field-main"><div class="pay-label">Сума</div><div class="pay-val pay-val-ref">' + escapeHtml(fmt(pay.amount)) + '</div></div></div>' : '')
       + '<div class="pay-field"><div class="pay-field-main"><div class="pay-label">Титуляр на сметката</div><div class="pay-val pay-val-ref" id="payHolder">' + escapeHtml(BANK_HOLDER_NAME) + '</div></div>'
-      + '<button class="pay-copy alt" onclick="copyHolder()">📋 Копирай</button></div>'
+      + '<button class="pay-copy" onclick="copyHolder()">📋 Копирай</button></div>'
       + '<div class="pay-field"><div class="pay-field-main"><div class="pay-label">IBAN за такси</div><div class="pay-val" id="payIban">' + escapeHtml(ibanShown) + '</div></div>'
       + '<button class="pay-copy" onclick="copyIban()">📋 Копирай</button></div>'
       + '<div class="pay-field"><div class="pay-field-main"><div class="pay-label">Основание за превода</div><div class="pay-val pay-val-ref" id="payRef">' + escapeHtml(payRef) + '</div></div>'
-      + '<button class="pay-copy alt" onclick="copyRef()">📋 Копирай</button></div>'
+      + '<button class="pay-copy" onclick="copyRef()">📋 Копирай</button></div>'
       + '<div class="pay-copied" id="payHolderCopied">✅ Титулярът е копиран</div>'
       + '<div class="pay-copied" id="payCopied">✅ IBAN копиран</div>'
       + '<div class="pay-copied" id="payRefCopied">✅ Основанието е копирано</div>'
